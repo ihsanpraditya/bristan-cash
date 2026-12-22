@@ -42,3 +42,7 @@ yarn-error.log
 laravel_core.zip
 laravel_public.zip
 production.sqlite
+
+**/caddy
+frankenphp
+frankenphp-worker.php
