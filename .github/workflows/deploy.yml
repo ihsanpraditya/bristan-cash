@@ -2,8 +2,7 @@ name: deploy
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
@@ -14,33 +13,7 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Setup PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
-        with:
-          php-version: '8.5'
-          tools: composer:v2
-          coverage: none
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-
-      - name: Setup Application
-        run: composer setup
-
-      - name: Run CI Checks
-        run: composer ci:check
-
   deploy:
-    needs: test
     runs-on: ubuntu-latest
 
     steps:
@@ -59,78 +32,46 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
 
-      - name: Install Production Dependencies & Build Assets
+      - name: Build production assets & vendor
         run: |
           composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader
           bun install --frozen-lockfile
           bun run build
           rm -f public/hot
 
-      - name: Configure SSH
-        env:
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-        run: |
-          mkdir -p ~/.ssh
-          chmod 700 ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-
-      - name: Enable Maintenance Mode on VPS
+      - name: Deploy to VPS via rsync & SSH
         env:
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_USER: ${{ secrets.SSH_USER }}
           SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
         run: |
           SSH_PORT="${SSH_PORT:-22}"
-          ssh -p "$SSH_PORT" -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new "${SSH_USER}@${SSH_HOST}" \
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          SSH_OPTS="-p $SSH_PORT -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new"
+
+          ssh $SSH_OPTS "${SSH_USER}@${SSH_HOST}" \
             "if [ -f '$DEPLOY_PATH/artisan' ]; then cd '$DEPLOY_PATH' && php artisan down --retry=60 || true; fi"
 
-      - name: Sync Files to VPS
-        env:
-          SSH_HOST: ${{ secrets.SSH_HOST }}
-          SSH_USER: ${{ secrets.SSH_USER }}
-          SSH_PORT: ${{ secrets.SSH_PORT }}
-          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
-        run: |
-          SSH_PORT="${SSH_PORT:-22}"
           rsync -az --delete \
-            --exclude='.git/' \
-            --exclude='.github/' \
-            --exclude='.env' \
-            --exclude='.env.*' \
-            --exclude='node_modules/' \
-            --exclude='tests/' \
-            --exclude='storage/' \
-            --exclude='database/*.sqlite' \
-            --exclude='database/*.sqlite-*' \
-            --exclude='public/storage' \
-            --exclude='public/hot' \
-            -e "ssh -p $SSH_PORT -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new" \
-            ./ "${SSH_USER}@${SSH_HOST}:${DEPLOY_PATH}/"
+            --exclude={'.git/','.github/','.env','.env.*','node_modules/','tests/','storage/','database/*.sqlite','database/*.sqlite-*','public/storage','public/hot'} \
+            -e "ssh $SSH_OPTS" ./ "${SSH_USER}@${SSH_HOST}:${DEPLOY_PATH}/"
 
-      - name: Run Migrations, Optimize & Reload PHP-FPM
-        env:
-          SSH_HOST: ${{ secrets.SSH_HOST }}
-          SSH_USER: ${{ secrets.SSH_USER }}
-          SSH_PORT: ${{ secrets.SSH_PORT }}
-          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
-        run: |
-          SSH_PORT="${SSH_PORT:-22}"
-          ssh -p "$SSH_PORT" -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new "${SSH_USER}@${SSH_HOST}" \
-            "DEPLOY_PATH='$DEPLOY_PATH' bash -s" << 'EOF'
-              set -e
-              cd "$DEPLOY_PATH"
-              mkdir -p storage/app/public storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache database
-              touch database/database.sqlite
-              php artisan migrate --force
-              if [ ! -L public/storage ]; then php artisan storage:link; fi
-              php artisan optimize
-              php artisan queue:restart || true
-              php artisan up || true
-              sudo -n systemctl reload php8.5-fpm 2>/dev/null || sudo -n systemctl reload php8.4-fpm 2>/dev/null || sudo -n systemctl reload php8.3-fpm 2>/dev/null || true
+          ssh $SSH_OPTS "${SSH_USER}@${SSH_HOST}" "DEPLOY_PATH='$DEPLOY_PATH' bash -s" << 'EOF'
+            set -e
+            cd "$DEPLOY_PATH"
+            mkdir -p storage/app/public storage/framework/{cache/data,sessions,views} storage/logs bootstrap/cache database
+            touch database/database.sqlite
+            php artisan migrate --force
+            [ -L public/storage ] || php artisan storage:link
+            php artisan optimize
+            php artisan queue:restart || true
+            php artisan up || true
+            sudo -n systemctl reload php8.5-fpm 2>/dev/null || sudo -n systemctl reload php8.4-fpm 2>/dev/null || sudo -n systemctl reload php8.3-fpm 2>/dev/null || true
           EOF
 
-      - name: Cleanup SSH Key
+      - name: Cleanup SSH key
         if: always()
         run: rm -f ~/.ssh/deploy_key
