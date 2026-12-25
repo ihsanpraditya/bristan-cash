@@ -46,30 +46,46 @@ jobs:
           SSH_PORT: ${{ secrets.SSH_PORT }}
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          PHP_BIN: ${{ secrets.PHP_BIN }}
         run: |
+          set -euo pipefail
+
           SSH_PORT="${SSH_PORT:-22}"
+          PHP_BIN="${PHP_BIN:-/usr/local/bin/php}"
+
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
           SSH_OPTS="-p $SSH_PORT -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new"
 
           ssh $SSH_OPTS "${SSH_USER}@${SSH_HOST}" \
-            "if [ -f '$DEPLOY_PATH/artisan' ]; then cd '$DEPLOY_PATH' && php artisan down --retry=60 || true; fi"
+            "if [ -f '$DEPLOY_PATH/artisan' ]; then cd '$DEPLOY_PATH' && '$PHP_BIN' artisan down --retry=60 || true; fi"
 
           rsync -az --delete \
-            --exclude={'.git/','.github/','.env','.env.*','node_modules/','tests/','storage/','database/*.sqlite','database/*.sqlite-*','public/storage','public/hot'} \
+            --exclude='.git/' \
+            --exclude='.github/' \
+            --exclude='.env' \
+            --exclude='.env.*' \
+            --exclude='node_modules/' \
+            --exclude='tests/' \
+            --exclude='storage/' \
+            --exclude='database/*.sqlite' \
+            --exclude='database/*.sqlite-*' \
+            --exclude='public/storage' \
+            --exclude='public/hot' \
             -e "ssh $SSH_OPTS" ./ "${SSH_USER}@${SSH_HOST}:${DEPLOY_PATH}/"
 
-          ssh $SSH_OPTS "${SSH_USER}@${SSH_HOST}" "DEPLOY_PATH='$DEPLOY_PATH' bash -s" << 'EOF'
-            set -e
+          ssh $SSH_OPTS "${SSH_USER}@${SSH_HOST}" "DEPLOY_PATH='$DEPLOY_PATH' PHP_BIN='$PHP_BIN' bash -s" << 'EOF'
+            set -euo pipefail
             cd "$DEPLOY_PATH"
+
             mkdir -p storage/app/public storage/framework/{cache/data,sessions,views} storage/logs bootstrap/cache database
-            touch database/database.sqlite
-            php artisan migrate --force
-            [ -L public/storage ] || php artisan storage:link
-            php artisan optimize
-            php artisan queue:restart || true
-            php artisan up || true
-            sudo -n systemctl reload php8.5-fpm 2>/dev/null || sudo -n systemctl reload php8.4-fpm 2>/dev/null || sudo -n systemctl reload php8.3-fpm 2>/dev/null || true
+            [ -f database/database.sqlite ] || touch database/database.sqlite
+            '$PHP_BIN' artisan migrate --force
+            [ -L public/storage ] || '$PHP_BIN' artisan storage:link
+            '$PHP_BIN' artisan optimize:clear
+            '$PHP_BIN' artisan optimize
+            '$PHP_BIN' artisan queue:restart || true
+            '$PHP_BIN' artisan up || true
           EOF
 
       - name: Cleanup SSH key
