@@ -59,7 +59,9 @@ jobs:
 
           cleanup() {
             rm -f /tmp/release.tar.gz
-            ssh $SSH_OPTS "$TARGET" "if [ -f '$DEPLOY_PATH/artisan' ]; then cd '$DEPLOY_PATH' && '$PHP_BIN' artisan up || true; fi" >/dev/null 2>&1 || true
+            if [ -n "${TARGET:-}" ] && [ -f ~/.ssh/deploy_key ]; then
+              ssh $SSH_OPTS "$TARGET" "if [ -f '$DEPLOY_PATH/artisan' ]; then cd '$DEPLOY_PATH' && '$PHP_BIN' artisan up || true; fi" >/dev/null 2>&1 || true
+            fi
           }
           trap cleanup EXIT
 
