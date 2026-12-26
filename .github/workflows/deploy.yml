@@ -52,40 +52,53 @@ jobs:
 
           SSH_PORT="${SSH_PORT:-22}"
           PHP_BIN="${PHP_BIN:-/usr/local/bin/php}"
+          SSH_OPTS="-p $SSH_PORT -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new"
 
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
-          SSH_OPTS="-p $SSH_PORT -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new"
+
+          cleanup() {
+            rm -f /tmp/release.tar.gz
+            ssh $SSH_OPTS "$TARGET" "if [ -f '$DEPLOY_PATH/artisan' ]; then cd '$DEPLOY_PATH' && '$PHP_BIN' artisan up || true; fi" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
 
           ssh $SSH_OPTS "${SSH_USER}@${SSH_HOST}" \
             "if [ -f '$DEPLOY_PATH/artisan' ]; then cd '$DEPLOY_PATH' && '$PHP_BIN' artisan down --retry=60 || true; fi"
 
-          rsync -az --delete \
-            --exclude='.git/' \
-            --exclude='.github/' \
+          tar -czf /tmp/release.tar.gz \
+            --exclude='.git' \
+            --exclude='.github' \
             --exclude='.env' \
             --exclude='.env.*' \
-            --exclude='node_modules/' \
-            --exclude='tests/' \
-            --exclude='storage/' \
+            --exclude='node_modules' \
+            --exclude='tests' \
+            --exclude='storage' \
             --exclude='database/*.sqlite' \
             --exclude='database/*.sqlite-*' \
             --exclude='public/storage' \
             --exclude='public/hot' \
-            -e "ssh $SSH_OPTS" ./ "${SSH_USER}@${SSH_HOST}:${DEPLOY_PATH}/"
+            -C . .
 
-          ssh $SSH_OPTS "${SSH_USER}@${SSH_HOST}" "DEPLOY_PATH='$DEPLOY_PATH' PHP_BIN='$PHP_BIN' bash -s" << 'EOF'
+          ssh $SSH_OPTS "${SSH_USER}@${SSH_HOST}" "cat > '$DEPLOY_PATH/../release.tar.gz'" < /tmp/release.tar.gz
+
+          ssh $SSH_OPTS "${SSH_USER}@${SSH_HOST}" "DEPLOY_PATH='$DEPLOY_PATH' "PHP_BIN"='$PHP_BIN' bash -s" << 'EOF'
             set -euo pipefail
+            ARCHIVE="$(dirname "$DEPLOY_PATH")/release.tar.gz"
+
+            mkdir -p "$DEPLOY_PATH"
+            tar -xzf "$ARCHIVE" -C "$DEPLOY_PATH"
+            rm -f "$ARCHIVE"
             cd "$DEPLOY_PATH"
 
             mkdir -p storage/app/public storage/framework/{cache/data,sessions,views} storage/logs bootstrap/cache database
             [ -f database/database.sqlite ] || touch database/database.sqlite
-            '$PHP_BIN' artisan migrate --force
-            [ -L public/storage ] || '$PHP_BIN' artisan storage:link
-            '$PHP_BIN' artisan optimize:clear
-            '$PHP_BIN' artisan optimize
-            '$PHP_BIN' artisan queue:restart || true
-            '$PHP_BIN' artisan up || true
+            "$PHP_BIN" artisan migrate --force
+            [ -L public/storage ] || "$PHP_BIN" artisan storage:link
+            "$PHP_BIN" artisan optimize:clear
+            "$PHP_BIN" artisan optimize
+            "$PHP_BIN" artisan queue:restart || true
+            "$PHP_BIN" artisan up || true
           EOF
 
       - name: Cleanup SSH key
