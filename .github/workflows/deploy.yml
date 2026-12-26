@@ -50,19 +50,23 @@ jobs:
         run: |
           set -euo pipefail
 
-          SSH_PORT="${SSH_PORT:-22}"
+          # Set variabel
           PHP_BIN="${PHP_BIN:-/usr/local/bin/php}"
           SSH_OPTS="-p $SSH_PORT -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new"
 
+          # Setup SSH key
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
 
+          # Buat fungsi cleanup yang berjalan setelah program selesai
           cleanup() {
             rm -f /tmp/release.tar.gz
-            if [ -n "${TARGET:-}" ] && [ -f ~/.ssh/deploy_key ]; then
-              ssh $SSH_OPTS "$TARGET" "if [ -f '$DEPLOY_PATH/artisan' ]; then cd '$DEPLOY_PATH' && '$PHP_BIN' artisan up || true; fi" >/dev/null 2>&1 || true
+            if [ -n "${SSH_USER}@${SSH_HOST}" ] && [ -f ~/.ssh/deploy_key ]; then
+              ssh $SSH_OPTS "${SSH_USER}@${SSH_HOST}" "if [ -f '$DEPLOY_PATH/artisan' ]; then cd '$DEPLOY_PATH' && '$PHP_BIN' artisan up || true; fi" >/dev/null 2>&1 || true
             fi
           }
+
+          # menjalankan fungsi cleanup saat script selesai atau terjadi error
           trap cleanup EXIT
 
           ssh $SSH_OPTS "${SSH_USER}@${SSH_HOST}" \
