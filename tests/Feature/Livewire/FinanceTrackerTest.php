@@ -223,3 +223,44 @@ it('defaults input account to non-dana-darurat account', function () {
     Livewire::test(FinanceTracker::class)
         ->assertSet('account_id', $transaksi->id);
 });
+
+it('filters cashflow summary and transactions by custom date range', function () {
+    // Inside range: 2026-11-25 to 2026-12-24
+    Transaction::create([
+        'type' => 'masuk',
+        'account_id' => $this->account1->id,
+        'category_id' => $this->catMasuk->id,
+        'nominal' => 5000000,
+        'keterangan' => 'Gaji Masuk',
+        'tanggal' => '2026-11-25',
+    ]);
+
+    Transaction::create([
+        'type' => 'keluar',
+        'account_id' => $this->account1->id,
+        'category_id' => $this->catKeluar->id,
+        'nominal' => 750000,
+        'keterangan' => 'Belanja Siklus Gajian',
+        'tanggal' => '2026-12-10',
+    ]);
+
+    // Outside range
+    Transaction::create([
+        'type' => 'keluar',
+        'account_id' => $this->account1->id,
+        'category_id' => $this->catKeluar->id,
+        'nominal' => 250000,
+        'keterangan' => 'Belanja Luar Siklus',
+        'tanggal' => '2026-12-26',
+    ]);
+
+    Livewire::test(FinanceTracker::class)
+        ->set('startDate', '2026-11-25')
+        ->set('endDate', '2026-12-24')
+        ->assertSet('period', 'kustom')
+        ->assertViewHas('totalMasukPeriode', 5000000)
+        ->assertViewHas('totalKeluarPeriode', 750000)
+        ->assertSee('Gaji Masuk')
+        ->assertSee('Belanja Siklus Gajian')
+        ->assertDontSee('Belanja Luar Siklus');
+});

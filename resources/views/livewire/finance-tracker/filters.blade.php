@@ -16,7 +16,27 @@
         class="flex-1 py-1.5 rounded-xl text-center transition {{ $period === 'semua' ? 'bg-white dark:bg-neutral-900 shadow-sm font-bold text-emerald-600 dark:text-emerald-400' : 'text-neutral-600 dark:text-neutral-400' }}">
         Semua
     </button>
+    <button type="button" wire:click="$set('period', 'kustom')"
+        class="flex-1 py-1.5 rounded-xl text-center transition {{ $period === 'kustom' ? 'bg-white dark:bg-neutral-900 shadow-sm font-bold text-emerald-600 dark:text-emerald-400' : 'text-neutral-600 dark:text-neutral-400' }}">
+        Tanggal
+    </button>
 </div>
+
+{{-- Input Rentang Tanggal Kustom --}}
+@if ($period === 'kustom')
+    <div class="grid grid-cols-2 gap-2.5 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl p-3 mb-4 shadow-sm">
+        <div>
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1">Dari Tanggal</label>
+            <input type="date" wire:model.live="startDate"
+                class="w-full px-3 py-1.5 rounded-xl border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 text-xs font-semibold text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+        <div>
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1">Sampai Tanggal</label>
+            <input type="date" wire:model.live="endDate"
+                class="w-full px-3 py-1.5 rounded-xl border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 text-xs font-semibold text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+    </div>
+@endif
 
 {{-- Filter Kategori / Tipe Aktif --}}
 @if ($filterCategoryId !== null || $filterType !== null)

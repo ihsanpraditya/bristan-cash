@@ -23,7 +23,7 @@
     </div>
 
     {{-- Filter Periode Waktu (Pills Ramah Mobile) --}}
-    <div class="flex items-center gap-1.5 overflow-x-auto pb-2 mb-5 no-scrollbar text-xs font-semibold">
+    <div class="flex items-center gap-1.5 overflow-x-auto pb-2 mb-3 no-scrollbar text-xs font-semibold">
         @php
             $periods = [
                 'bulan_ini' => 'Bulan Ini',
@@ -31,6 +31,7 @@
                 'tiga_bulan' => '3 Bulan',
                 'tahun_ini' => 'Tahun Ini',
                 'semua' => 'Semua',
+                'kustom' => 'Pilih Tanggal',
             ];
         @endphp
         @foreach ($periods as $key => $label)
@@ -39,6 +40,38 @@
                 {{ $label }}
             </button>
         @endforeach
+    </div>
+
+    {{-- Input Rentang Tanggal Kustom (Siklus Gajian / Bebas) --}}
+    @if ($period === 'kustom')
+        <div class="grid grid-cols-2 gap-2.5 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl p-3 mb-5 shadow-sm">
+            <div>
+                <label class="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1">Dari Tanggal</label>
+                <input type="date" wire:model.live="startDate"
+                    class="w-full px-3 py-2 rounded-xl border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 text-xs font-semibold text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-neutral-900 dark:focus:ring-white" />
+            </div>
+            <div>
+                <label class="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1">Sampai Tanggal</label>
+                <input type="date" wire:model.live="endDate"
+                    class="w-full px-3 py-2 rounded-xl border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 text-xs font-semibold text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-neutral-900 dark:focus:ring-white" />
+            </div>
+        </div>
+    @else
+        <div class="mb-2"></div>
+    @endif
+
+    {{-- Ringkasan Pemasukan & Selisih Periode --}}
+    <div class="grid grid-cols-2 gap-3 mb-3">
+        <div class="bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-900/60 rounded-2xl px-4 py-3">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 block">Total Pemasukan</span>
+            <span class="text-base font-extrabold text-emerald-800 dark:text-emerald-200">Rp {{ number_format($totalIncome, 0, ',', '.') }}</span>
+        </div>
+        <div class="bg-neutral-100 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 rounded-2xl px-4 py-3">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 block">Selisih (Masuk - Keluar)</span>
+            <span class="text-base font-extrabold {{ $netCashflow >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400' }}">
+                {{ $netCashflow >= 0 ? '+' : '-' }}Rp {{ number_format(abs($netCashflow), 0, ',', '.') }}
+            </span>
+        </div>
     </div>
 
     {{-- Kartu Ringkasan Utama (Metric Cards) --}}

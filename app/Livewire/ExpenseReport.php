@@ -20,10 +20,22 @@ class ExpenseReport extends Component
 
     /**
      * Selected time filter period:
-     * 'bulan_ini' | 'bulan_lalu' | 'tiga_bulan' | 'tahun_ini' | 'semua'
+     * 'bulan_ini' | 'bulan_lalu' | 'tiga_bulan' | 'tahun_ini' | 'semua' | 'kustom'
      */
     #[Url]
     public string $period = 'bulan_ini';
+
+    /**
+     * Custom range start date (Y-m-d).
+     */
+    #[Url(as: 'dari')]
+    public string $startDate = '';
+
+    /**
+     * Custom range end date (Y-m-d).
+     */
+    #[Url(as: 'sampai')]
+    public string $endDate = '';
 
     /**
      * Filter by selected Category ID (null means all categories).
@@ -71,16 +83,48 @@ class ExpenseReport extends Component
     ];
 
     /**
+     * Mount the component with sensible default custom dates.
+     */
+    public function mount(): void
+    {
+        if ($this->startDate === '') {
+            $this->startDate = now()->startOfMonth()->toDateString();
+        }
+
+        if ($this->endDate === '') {
+            $this->endDate = now()->toDateString();
+        }
+    }
+
+    /**
      * Set the active period filter.
      */
     public function setPeriod(string $period): void
     {
-        $validPeriods = ['bulan_ini', 'bulan_lalu', 'tiga_bulan', 'tahun_ini', 'semua'];
+        $validPeriods = ['bulan_ini', 'bulan_lalu', 'tiga_bulan', 'tahun_ini', 'semua', 'kustom'];
 
         if (in_array($period, $validPeriods, true)) {
             $this->period = $period;
             $this->resetPage();
         }
+    }
+
+    /**
+     * Automatically switch to custom period when start date changes.
+     */
+    public function updatedStartDate(): void
+    {
+        $this->period = 'kustom';
+        $this->resetPage();
+    }
+
+    /**
+     * Automatically switch to custom period when end date changes.
+     */
+    public function updatedEndDate(): void
+    {
+        $this->period = 'kustom';
+        $this->resetPage();
     }
 
     /**
@@ -107,6 +151,32 @@ class ExpenseReport extends Component
     }
 
     /**
+     * Parse and normalize the custom date range.
+     *
+     * @return array{0: Carbon, 1: Carbon}
+     */
+    protected function getCustomDateRange(): array
+    {
+        try {
+            $start = $this->startDate !== '' ? Carbon::parse($this->startDate)->startOfDay() : now()->startOfMonth();
+        } catch (\Throwable) {
+            $start = now()->startOfMonth();
+        }
+
+        try {
+            $end = $this->endDate !== '' ? Carbon::parse($this->endDate)->endOfDay() : now()->endOfDay();
+        } catch (\Throwable) {
+            $end = now()->endOfDay();
+        }
+
+        if ($start->gt($end)) {
+            return [$end->copy()->startOfDay(), $start->copy()->endOfDay()];
+        }
+
+        return [$start, $end];
+    }
+
+    /**
      * Resolve date boundaries based on selected period.
      *
      * @return array{0: ?Carbon, 1: ?Carbon}
@@ -114,6 +184,7 @@ class ExpenseReport extends Component
     protected function getDateRange(): array
     {
         return match ($this->period) {
+            'kustom' => $this->getCustomDateRange(),
             'bulan_lalu' => [
                 now()->subMonth()->startOfMonth(),
                 now()->subMonth()->endOfMonth(),
@@ -142,6 +213,12 @@ class ExpenseReport extends Component
      */
     protected function getPeriodLabel(): string
     {
+        if ($this->period === 'kustom') {
+            [$start, $end] = $this->getCustomDateRange();
+
+            return $start->translatedFormat('d M Y').' - '.$end->translatedFormat('d M Y');
+        }
+
         return match ($this->period) {
             'bulan_lalu' => now()->subMonth()->translatedFormat('F Y'),
             'tiga_bulan' => '3 Bulan Terakhir',
@@ -161,21 +238,28 @@ class ExpenseReport extends Component
         // 1. Calculate overall expenses
         $totalExpenseQuery = Transaction::query()
             ->where('type', 'keluar')
-            ->when($startDate && $endDate, fn ($q) => $q->whereBetween('tanggal', [$startDate->toDateString(), $endDate->toDateString()]));
+            ->when($startDate && $endDate, fn ($q) => $q->whereDate('tanggal', '>=', $startDate->toDateString())->whereDate('tanggal', '<=', $endDate->toDateString()));
 
         $totalExpense = (int) $totalExpenseQuery->sum('nominal');
         $totalTransactionsCount = (int) $totalExpenseQuery->count();
+
+        $totalIncome = (int) Transaction::query()
+            ->where('type', 'masuk')
+            ->when($startDate && $endDate, fn ($q) => $q->whereDate('tanggal', '>=', $startDate->toDateString())->whereDate('tanggal', '<=', $endDate->toDateString()))
+            ->sum('nominal');
+
+        $netCashflow = $totalIncome - $totalExpense;
 
         // 2. Fetch categories with expenses in current period
         $categoriesRaw = Category::query()
             ->where('tipe', 'keluar')
             ->withSum(['transactions' => function ($query) use ($startDate, $endDate) {
                 $query->where('type', 'keluar')
-                    ->when($startDate && $endDate, fn ($q) => $q->whereBetween('tanggal', [$startDate->toDateString(), $endDate->toDateString()]));
+                    ->when($startDate && $endDate, fn ($q) => $q->whereDate('tanggal', '>=', $startDate->toDateString())->whereDate('tanggal', '<=', $endDate->toDateString()));
             }], 'nominal')
             ->withCount(['transactions' => function ($query) use ($startDate, $endDate) {
                 $query->where('type', 'keluar')
-                    ->when($startDate && $endDate, fn ($q) => $q->whereBetween('tanggal', [$startDate->toDateString(), $endDate->toDateString()]));
+                    ->when($startDate && $endDate, fn ($q) => $q->whereDate('tanggal', '>=', $startDate->toDateString())->whereDate('tanggal', '<=', $endDate->toDateString()));
             }])
             ->orderByDesc('transactions_sum_nominal')
             ->get();
@@ -231,7 +315,7 @@ class ExpenseReport extends Component
         $transactions = Transaction::query()
             ->where('type', 'keluar')
             ->with(['account', 'category'])
-            ->when($startDate && $endDate, fn ($q) => $q->whereBetween('tanggal', [$startDate->toDateString(), $endDate->toDateString()]))
+            ->when($startDate && $endDate, fn ($q) => $q->whereDate('tanggal', '>=', $startDate->toDateString())->whereDate('tanggal', '<=', $endDate->toDateString()))
             ->when($this->selectedCategoryId, fn ($q) => $q->where('category_id', $this->selectedCategoryId))
             ->orderByDesc('tanggal')
             ->orderByDesc('id')
@@ -239,6 +323,8 @@ class ExpenseReport extends Component
 
         return view('livewire.expense-report', [
             'totalExpense' => $totalExpense,
+            'totalIncome' => $totalIncome,
+            'netCashflow' => $netCashflow,
             'totalTransactionsCount' => $totalTransactionsCount,
             'categoryBreakdown' => $categoryBreakdown,
             'donutSegments' => $donutSegments,

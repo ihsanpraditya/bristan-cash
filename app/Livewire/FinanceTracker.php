@@ -18,9 +18,19 @@ class FinanceTracker extends Component
     use WithPagination;
 
     /**
-     * Filter period: 'hari_ini', 'minggu_ini', 'bulan_ini', 'semua'
+     * Filter period: 'hari_ini', 'minggu_ini', 'bulan_ini', 'semua', 'kustom'
      */
     public string $period = 'bulan_ini';
+
+    /**
+     * Custom filter start date (Y-m-d).
+     */
+    public string $startDate = '';
+
+    /**
+     * Custom filter end date (Y-m-d).
+     */
+    public string $endDate = '';
 
     /**
      * Optional filter by account ID.
@@ -98,6 +108,8 @@ class FinanceTracker extends Component
     public function mount(): void
     {
         $this->tanggal = now()->toDateString();
+        $this->startDate = now()->startOfMonth()->toDateString();
+        $this->endDate = now()->toDateString();
         $this->setDefaultAccount();
     }
 
@@ -387,6 +399,10 @@ class FinanceTracker extends Component
             $query->whereBetween('tanggal', [now()->startOfWeek()->toDateString(), now()->endOfWeek()->toDateString()]);
         } elseif ($this->period === 'bulan_ini') {
             $query->whereBetween('tanggal', [now()->startOfMonth()->toDateString(), now()->endOfMonth()->toDateString()]);
+        } elseif ($this->period === 'kustom') {
+            [$start, $end] = $this->resolveCustomDateRange();
+            $query->whereDate('tanggal', '>=', $start->toDateString())
+                ->whereDate('tanggal', '<=', $end->toDateString());
         }
 
         if ($this->filterAccountId !== null) {
@@ -408,10 +424,48 @@ class FinanceTracker extends Component
     }
 
     /**
+     * Parse and normalize custom filter date range.
+     *
+     * @return array{0: Carbon, 1: Carbon}
+     */
+    protected function resolveCustomDateRange(): array
+    {
+        try {
+            $start = $this->startDate !== '' ? Carbon::parse($this->startDate)->startOfDay() : now()->startOfMonth();
+        } catch (\Throwable) {
+            $start = now()->startOfMonth();
+        }
+
+        try {
+            $end = $this->endDate !== '' ? Carbon::parse($this->endDate)->endOfDay() : now()->endOfDay();
+        } catch (\Throwable) {
+            $end = now()->endOfDay();
+        }
+
+        if ($start->gt($end)) {
+            return [$end->copy()->startOfDay(), $start->copy()->endOfDay()];
+        }
+
+        return [$start, $end];
+    }
+
+    /**
      * Reset pagination when filters change.
      */
     public function updatedPeriod(): void
     {
+        $this->resetPage();
+    }
+
+    public function updatedStartDate(): void
+    {
+        $this->period = 'kustom';
+        $this->resetPage();
+    }
+
+    public function updatedEndDate(): void
+    {
+        $this->period = 'kustom';
         $this->resetPage();
     }
 

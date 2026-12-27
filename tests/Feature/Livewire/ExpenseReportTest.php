@@ -144,3 +144,72 @@ it('can switch time periods correctly', function () {
         ->assertSee('Belanja bulan kemarin')
         ->assertDontSee('Belanja bulan ini');
 });
+
+it('filters expenses, income, and net cashflow by custom payday date range', function () {
+    $catGaji = Category::create([
+        'nama' => 'Gaji',
+        'tipe' => 'masuk',
+        'icon' => 'banknotes',
+        'urutan' => 1,
+    ]);
+
+    // Inside payday cycle: 2026-11-25 to 2026-12-24
+    Transaction::create([
+        'type' => 'masuk',
+        'account_id' => $this->account->id,
+        'category_id' => $catGaji->id,
+        'nominal' => 8000000,
+        'keterangan' => 'Gaji November',
+        'tanggal' => '2026-11-25',
+    ]);
+
+    Transaction::create([
+        'type' => 'keluar',
+        'account_id' => $this->account->id,
+        'category_id' => $this->catDapur->id,
+        'nominal' => 1200000,
+        'keterangan' => 'Belanja akhir November',
+        'tanggal' => '2026-11-28',
+    ]);
+
+    Transaction::create([
+        'type' => 'keluar',
+        'account_id' => $this->account->id,
+        'category_id' => $this->catMakan->id,
+        'nominal' => 300000,
+        'keterangan' => 'Jajan Desember',
+        'tanggal' => '2026-12-24',
+    ]);
+
+    // Outside payday cycle
+    Transaction::create([
+        'type' => 'keluar',
+        'account_id' => $this->account->id,
+        'category_id' => $this->catDapur->id,
+        'nominal' => 500000,
+        'keterangan' => 'Belanja sebelum gajian',
+        'tanggal' => '2026-11-24',
+    ]);
+
+    Transaction::create([
+        'type' => 'keluar',
+        'account_id' => $this->account->id,
+        'category_id' => $this->catDapur->id,
+        'nominal' => 400000,
+        'keterangan' => 'Belanja setelah siklus',
+        'tanggal' => '2026-12-25',
+    ]);
+
+    Livewire::actingAs($this->user)
+        ->test(ExpenseReport::class)
+        ->set('startDate', '2026-11-25')
+        ->set('endDate', '2026-12-24')
+        ->assertSet('period', 'kustom')
+        ->assertViewHas('totalIncome', 8000000)
+        ->assertViewHas('totalExpense', 1500000)
+        ->assertViewHas('netCashflow', 6500000)
+        ->assertSee('Belanja akhir November')
+        ->assertSee('Jajan Desember')
+        ->assertDontSee('Belanja sebelum gajian')
+        ->assertDontSee('Belanja setelah siklus');
+});
