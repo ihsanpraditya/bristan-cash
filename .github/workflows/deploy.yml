@@ -60,7 +60,7 @@ jobs:
 
           # Buat fungsi cleanup yang berjalan setelah program selesai
           cleanup() {
-            rm -f /tmp/release.tar.gz
+            rm -f /tmp/bristan-release.tar.gz
             if [ -n "${SSH_USER}@${SSH_HOST}" ] && [ -f ~/.ssh/deploy_key ]; then
               ssh $SSH_OPTS "${SSH_USER}@${SSH_HOST}" "if [ -f '$DEPLOY_PATH/artisan' ]; then cd '$DEPLOY_PATH' && '$PHP_BIN' artisan up || true; fi" >/dev/null 2>&1 || true
             fi
@@ -72,7 +72,7 @@ jobs:
           ssh $SSH_OPTS "${SSH_USER}@${SSH_HOST}" \
             "if [ -f '$DEPLOY_PATH/artisan' ]; then cd '$DEPLOY_PATH' && '$PHP_BIN' artisan down --retry=60 || true; fi"
 
-          tar -czf /tmp/release.tar.gz \
+          tar -czf /tmp/bristan-release.tar.gz \
             --exclude='.git' \
             --exclude='.github' \
             --exclude='.env' \
@@ -86,11 +86,11 @@ jobs:
             --exclude='public/hot' \
             -C . .
 
-          ssh $SSH_OPTS "${SSH_USER}@${SSH_HOST}" "cat > '$DEPLOY_PATH/../release.tar.gz'" < /tmp/release.tar.gz
+          ssh $SSH_OPTS "${SSH_USER}@${SSH_HOST}" "cat > '$DEPLOY_PATH/../bristan-release.tar.gz'" < /tmp/bristan-release.tar.gz
 
           ssh $SSH_OPTS "${SSH_USER}@${SSH_HOST}" "DEPLOY_PATH='$DEPLOY_PATH' "PHP_BIN"='$PHP_BIN' bash -s" << 'EOF'
             set -euo pipefail
-            ARCHIVE="$(dirname "$DEPLOY_PATH")/release.tar.gz"
+            ARCHIVE="$(dirname "$DEPLOY_PATH")/bristan-release.tar.gz"
 
             mkdir -p "$DEPLOY_PATH"
             tar -xzf "$ARCHIVE" -C "$DEPLOY_PATH"
