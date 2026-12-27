@@ -98,7 +98,12 @@ jobs:
             cd "$DEPLOY_PATH"
 
             mkdir -p storage/app/public storage/framework/{cache/data,sessions,views} storage/logs bootstrap/cache database
-            [ -f database/database.sqlite ] || touch database/database.sqlite
+            if [ -f database/database.sqlite ]; then
+              echo "Backup database/database.sqlite to database/database.sqlite.bak"
+              cp database/database.sqlite database/database.sqlite.bak
+            else
+              touch database/database.sqlite
+            fi
             "$PHP_BIN" artisan migrate --force
             [ -L public/storage ] || "$PHP_BIN" artisan storage:link
             "$PHP_BIN" artisan optimize:clear

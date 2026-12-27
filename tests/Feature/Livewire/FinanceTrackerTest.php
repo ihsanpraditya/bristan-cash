@@ -185,3 +185,41 @@ it('can stream CSV export', function () {
         ->call('exportCsv')
         ->assertFileDownloaded('keuangan-keluarga-'.now()->format('Y-m-d').'.csv');
 });
+
+it('separates total saldo seluruh akun from saldo rekening transaksi when dana darurat exists', function () {
+    Account::create([
+        'nama' => 'Dana Darurat Jago',
+        'saldo_awal' => 4000000,
+        'is_dana_darurat' => true,
+    ]);
+
+    // account1 (1.000.000) + account2 (500.000) = 1.500.000 transaksi
+    // total seluruh akun = 5.500.000, dana darurat = 4.000.000
+    Livewire::test(FinanceTracker::class)
+        ->assertViewHas('totalSaldoTransaksi', 1500000)
+        ->assertViewHas('totalSaldo', 5500000)
+        ->assertViewHas('totalDanaDarurat', 4000000)
+        ->assertViewHas('hasDanaDarurat', true)
+        ->assertSee('1.500.000')
+        ->assertSee('5.500.000')
+        ->assertSee('4.000.000')
+        ->assertSee('Dana Darurat Jago');
+});
+
+it('defaults input account to non-dana-darurat account', function () {
+    Account::query()->delete();
+
+    $darurat = Account::create([
+        'nama' => 'Darurat Utama',
+        'saldo_awal' => 3000000,
+        'is_dana_darurat' => true,
+    ]);
+    $transaksi = Account::create([
+        'nama' => 'Dompet Harian',
+        'saldo_awal' => 200000,
+        'is_dana_darurat' => false,
+    ]);
+
+    Livewire::test(FinanceTracker::class)
+        ->assertSet('account_id', $transaksi->id);
+});

@@ -32,14 +32,27 @@
         </div>
 
         {{-- Ringkasan Total Saldo --}}
-        <div class="bg-neutral-900 text-white dark:bg-neutral-800/80 rounded-2xl p-4 mb-5 flex items-center justify-between">
-            <div>
-                <span class="text-[11px] uppercase tracking-wider text-neutral-400 font-semibold block">Total Saldo Seluruh Akun</span>
-                <span class="text-xl font-extrabold text-emerald-400">Rp {{ number_format($totalSaldo, 0, ',', '.') }}</span>
+        <div class="bg-neutral-900 text-white dark:bg-neutral-800/80 rounded-2xl p-4 mb-5 space-y-3">
+            <div class="flex items-center justify-between gap-3">
+                <div>
+                    <span class="text-[11px] uppercase tracking-wider text-neutral-400 font-semibold block">Total Saldo Seluruh Akun</span>
+                    <span class="text-xl font-extrabold text-emerald-400">Rp {{ number_format($totalSaldo, 0, ',', '.') }}</span>
+                </div>
+                <span class="text-xs font-medium bg-neutral-800 dark:bg-neutral-700 text-neutral-300 px-3 py-1.5 rounded-xl shrink-0">
+                    {{ $accounts->count() }} Dompet Terdaftar
+                </span>
             </div>
-            <span class="text-xs font-medium bg-neutral-800 dark:bg-neutral-700 text-neutral-300 px-3 py-1.5 rounded-xl">
-                {{ $accounts->count() }} Dompet Terdaftar
-            </span>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-3 border-t border-neutral-800 dark:border-neutral-700">
+                <div class="bg-neutral-800/80 dark:bg-neutral-900/60 rounded-xl px-3 py-2">
+                    <span class="text-[11px] text-neutral-400 block">Saldo Rekening Transaksi</span>
+                    <span class="text-sm font-bold text-white">Rp {{ number_format($totalSaldoTransaksi, 0, ',', '.') }}</span>
+                </div>
+                <div class="bg-neutral-800/80 dark:bg-neutral-900/60 rounded-xl px-3 py-2">
+                    <span class="text-[11px] text-amber-300/90 block">🛡️ Saldo Dana Darurat</span>
+                    <span class="text-sm font-bold text-amber-300">Rp {{ number_format($totalDanaDarurat, 0, ',', '.') }}</span>
+                </div>
+            </div>
         </div>
 
         {{-- Daftar Rekening & Dompet --}}
@@ -68,8 +81,13 @@
 
                         {{-- Detail Akun --}}
                         <div class="min-w-0">
-                            <div class="font-bold text-sm text-neutral-900 dark:text-neutral-100 flex items-center gap-2">
+                            <div class="font-bold text-sm text-neutral-900 dark:text-neutral-100 flex items-center gap-2 flex-wrap">
                                 <span class="truncate">{{ $item->nama }}</span>
+                                @if ($item->is_dana_darurat)
+                                    <span class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+                                        🛡️ Dana Darurat
+                                    </span>
+                                @endif
                             </div>
                             <div class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5 flex items-center gap-2 flex-wrap">
                                 <span>Saldo Awal: Rp {{ number_format($item->saldo_awal, 0, ',', '.') }}</span>
@@ -208,6 +226,21 @@
                                 @endforeach
                             </div>
                         </div>
+
+                        {{-- Pilihan Dana Darurat --}}
+                        <label class="flex items-start gap-3 p-3.5 rounded-2xl border cursor-pointer transition {{ $is_dana_darurat ? 'border-amber-400 bg-amber-50/70 dark:bg-amber-950/30 dark:border-amber-700' : 'border-neutral-200 dark:border-neutral-700 bg-neutral-50/50 dark:bg-neutral-800/50' }}">
+                            <input type="checkbox" wire:model.live="is_dana_darurat"
+                                class="mt-0.5 size-4 rounded border-neutral-300 text-amber-600 focus:ring-amber-500" />
+                            <div class="min-w-0">
+                                <div class="text-xs font-bold text-neutral-900 dark:text-neutral-100 flex items-center gap-1.5">
+                                    <span>🛡️</span>
+                                    <span>Jadikan Rekening Dana Darurat</span>
+                                </div>
+                                <p class="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5 leading-relaxed">
+                                    Saldonya tetap masuk Total Saldo Seluruh Akun, tapi dipisahkan dari Saldo Rekening Transaksi harian.
+                                </p>
+                            </div>
+                        </label>
 
                         {{-- Tombol Simpan --}}
                         <div class="pt-3">

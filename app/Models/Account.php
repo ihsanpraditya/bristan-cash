@@ -23,6 +23,7 @@ class Account extends Model
         'saldo_awal',
         'warna',
         'icon',
+        'is_dana_darurat',
     ];
 
     /**
@@ -34,6 +35,7 @@ class Account extends Model
     {
         return [
             'saldo_awal' => 'integer',
+            'is_dana_darurat' => 'boolean',
         ];
     }
 

@@ -107,7 +107,7 @@ class FinanceTracker extends Component
     protected function setDefaultAccount(): void
     {
         if ($this->account_id === null) {
-            $default = Account::first();
+            $default = Account::where('is_dana_darurat', false)->first() ?? Account::first();
             if ($default !== null) {
                 $this->account_id = $default->id;
             }
@@ -451,6 +451,9 @@ class FinanceTracker extends Component
             'categories' => $categories,
             'transactions' => $transactions,
             'totalSaldo' => $accounts->sum('balance'),
+            'totalSaldoTransaksi' => $accounts->where('is_dana_darurat', false)->sum('balance'),
+            'totalDanaDarurat' => $accounts->where('is_dana_darurat', true)->sum('balance'),
+            'hasDanaDarurat' => $accounts->contains('is_dana_darurat', true),
             'totalMasukPeriode' => $totalMasuk,
             'totalKeluarPeriode' => $totalKeluar,
         ]);

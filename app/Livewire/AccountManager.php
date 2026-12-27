@@ -64,6 +64,11 @@ class AccountManager extends Component
     public string $icon = 'wallet';
 
     /**
+     * Whether this account is designated as an emergency fund (dana darurat).
+     */
+    public bool $is_dana_darurat = false;
+
+    /**
      * Preset color options for easy selection.
      *
      * @var array<string, string>
@@ -104,6 +109,7 @@ class AccountManager extends Component
         $this->saldo_awal = '0';
         $this->warna = '#16A34A';
         $this->icon = 'wallet';
+        $this->is_dana_darurat = false;
         $this->showModal = true;
     }
 
@@ -121,6 +127,7 @@ class AccountManager extends Component
         $this->saldo_awal = number_format($account->saldo_awal, 0, ',', '.');
         $this->warna = $account->warna ?? '#16A34A';
         $this->icon = $account->icon ?? 'wallet';
+        $this->is_dana_darurat = (bool) $account->is_dana_darurat;
         $this->showModal = true;
     }
 
@@ -136,6 +143,7 @@ class AccountManager extends Component
             'saldo_awal' => ['required', 'integer', 'min:0'],
             'warna' => ['required', 'string', 'max:20'],
             'icon' => ['required', 'string', 'max:30'],
+            'is_dana_darurat' => ['boolean'],
         ];
 
         $validator = validator([
@@ -143,6 +151,7 @@ class AccountManager extends Component
             'saldo_awal' => $cleanedSaldoAwal,
             'warna' => $this->warna,
             'icon' => $this->icon,
+            'is_dana_darurat' => $this->is_dana_darurat,
         ], $rules, [
             'nama.required' => 'Nama dompet atau rekening wajib diisi ya.',
             'nama.max' => 'Nama jangan terlalu panjang (maksimal 50 huruf).',
@@ -168,7 +177,7 @@ class AccountManager extends Component
         }
 
         $this->showModal = false;
-        $this->reset(['isEditing', 'editingAccountId', 'nama', 'saldo_awal']);
+        $this->reset(['isEditing', 'editingAccountId', 'nama', 'saldo_awal', 'is_dana_darurat']);
     }
 
     /**
@@ -227,6 +236,8 @@ class AccountManager extends Component
         return view('livewire.account-manager', [
             'accounts' => $accounts,
             'totalSaldo' => $accounts->sum('balance'),
+            'totalSaldoTransaksi' => $accounts->where('is_dana_darurat', false)->sum('balance'),
+            'totalDanaDarurat' => $accounts->where('is_dana_darurat', true)->sum('balance'),
         ]);
     }
 }

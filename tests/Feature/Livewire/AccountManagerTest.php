@@ -102,3 +102,40 @@ it('can delete an account that has no transactions', function () {
 
     expect(Account::find($emptyAccount->id))->toBeNull();
 });
+
+it('can mark an account as dana darurat and separates balance totals', function () {
+    Livewire::actingAs($this->user)
+        ->test(AccountManager::class)
+        ->call('openCreate')
+        ->set('nama', 'Tabungan Darurat')
+        ->set('saldo_awal', '5.000.000')
+        ->set('is_dana_darurat', true)
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $darurat = Account::where('nama', 'Tabungan Darurat')->first();
+    expect($darurat)->not->toBeNull()
+        ->and($darurat->is_dana_darurat)->toBeTrue();
+
+    // BCA (1.000.000) + Tabungan Darurat (5.000.000) = 6.000.000 total, 1.000.000 transaksi
+    Livewire::actingAs($this->user)
+        ->test(AccountManager::class)
+        ->assertViewHas('totalSaldo', 6000000)
+        ->assertViewHas('totalSaldoTransaksi', 1000000)
+        ->assertViewHas('totalDanaDarurat', 5000000)
+        ->assertSee('Dana Darurat')
+        ->assertSee('6.000.000')
+        ->assertSee('1.000.000')
+        ->assertSee('5.000.000');
+
+    // Toggle back to regular account via edit
+    Livewire::actingAs($this->user)
+        ->test(AccountManager::class)
+        ->call('edit', $darurat->id)
+        ->assertSet('is_dana_darurat', true)
+        ->set('is_dana_darurat', false)
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($darurat->fresh()->is_dana_darurat)->toBeFalse();
+});
