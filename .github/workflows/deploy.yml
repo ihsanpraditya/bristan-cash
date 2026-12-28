@@ -88,15 +88,19 @@ jobs:
 
           ssh $SSH_OPTS "${SSH_USER}@${SSH_HOST}" "cat > '$DEPLOY_PATH/../bristan-release.tar.gz'" < /tmp/bristan-release.tar.gz
 
-          ssh $SSH_OPTS "${SSH_USER}@${SSH_HOST}" "DEPLOY_PATH='$DEPLOY_PATH' "PHP_BIN"='$PHP_BIN' bash -s" << 'EOF'
+          ssh $SSH_OPTS "${SSH_USER}@${SSH_HOST}" "DEPLOY_PATH='$DEPLOY_PATH' PHP_BIN='$PHP_BIN' bash -s" << 'EOF'
             set -euo pipefail
             ARCHIVE="$(dirname "$DEPLOY_PATH")/bristan-release.tar.gz"
 
+            echo "setup deploy path"
             mkdir -p "$DEPLOY_PATH"
+            echo "extract archive to deploy path"
             tar -xzf "$ARCHIVE" -C "$DEPLOY_PATH"
+            echo "remove archive"
             rm -f "$ARCHIVE"
             cd "$DEPLOY_PATH"
 
+            echo "setup storage and bootstrap/cache directories for laravel"
             mkdir -p storage/app/public storage/framework/{cache/data,sessions,views} storage/logs bootstrap/cache database
             if [ -f database/database.sqlite ]; then
               echo "Backup database/database.sqlite to database/database.sqlite.bak"
